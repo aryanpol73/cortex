@@ -12,8 +12,9 @@
     "build": "vite build",
     "test": "node --test tests/*.test.cjs",
     "check": "tsc --noEmit && npm test && npm run build",
-    "pack:win": "npm run check && electron-builder --win nsis --x64",
-    "pack:linux": "npm run check && electron-builder --linux AppImage --x64"
+    "pack:win": "npm run check && electron-builder --win nsis --x64 --publish never",
+    "pack:linux": "npm run check && electron-builder --linux AppImage --x64 --publish never",
+    "test:desktop": "npm run build && node tests/desktop.cjs"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -38,13 +39,10 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
+    },
+    "directories": {
+      "output": "release"
     }
-  },
-  "dependencies": {
-    "@fontsource-variable/inter": "5.3.2",
-    "lucide-react": "1.94.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
@@ -54,6 +52,10 @@
     "electron": "43.10.0",
     "electron-builder": "26.18.0",
     "typescript": "5.9.3",
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "@fontsource-variable/inter": "5.3.2",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

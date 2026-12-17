@@ -15,6 +15,7 @@ const {
 } = require('./store.cjs')
 const { application } = require('./windows.cjs')
 const assistant = require('./assistant.cjs')
+const { recommendations } = require('./recommend.cjs')
 const { sample } = require('./sample.cjs')
 
 function resolveWorkspace(s, key = s.active) {
@@ -191,6 +192,7 @@ function createCore(filename, platform) {
       try {
         const target = await validate(w, item)
         if (item.type === 'link') await platform.openLink(target)
+        else if (item.type === 'app' && platform.openApp) await platform.openApp(target)
         else await platform.openPath(target)
         if (item.bounds) positioning.push(item)
         if (item.type === 'file')
@@ -231,6 +233,11 @@ function createCore(filename, platform) {
         }
       case 'scan':
         return scan(workspace().root)
+      case 'recommend': {
+        const w = workspace()
+        const { files } = await scan(w.root).catch(() => ({ files: [] }))
+        return recommendations(s, w, files).map(({ item, reason }) => ({ item, reason }))
+      }
       case 'prepare':
         return prepare(s, p)
       case 'confirm':
@@ -264,7 +271,15 @@ function createCore(filename, platform) {
               (w && !results ? '\n\nFolder unavailable.' : ''),
           }
         }
-        if (['add', 'complete', 'organize', 'restore'].includes(intent.kind))
+        if (intent.kind === 'lookup') {
+          const w = resolveWorkspace(s, intent.ws)
+          const { files } = await scan(w.root)
+          const key = intent.text.toLowerCase()
+          const matches = files.filter((f) => [f.name, f.rel].some((x) => x.toLowerCase() === key))
+          if (matches.length !== 1 || !matches[0].openable) return { kind: 'search', text: intent.text }
+          intent = { kind: 'open', ws: w.id, rel: matches[0].rel }
+        }
+        if (['open', 'add', 'complete', 'organize', 'restore'].includes(intent.kind))
           return { kind: 'plan', plan: await prepare(s, intent) }
         return intent
       }
@@ -340,6 +355,12 @@ function createCore(filename, platform) {
         else if (p.type === 'file') {
           item = fileItem(clean(p.rel, 2000))
           await validate(w, item)
+        } else if (p.type === 'suggestion') {
+          const { files } = await scan(w.root).catch(() => ({ files: [] }))
+          const match = recommendations(s, w, files).find((r) => r.item.id === p.item)
+          check(match, 'Refresh the suggested apps.')
+          await validate(w, match.item)
+          item = await application(match.item.target)
         } else {
           check(p.type === 'app')
           const picked = await platform.pick('app')

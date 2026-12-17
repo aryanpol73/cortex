@@ -43,7 +43,7 @@ function createWindow() {
     win.webContents.openDevTools({ mode: 'detach' })
 }
 
-if (!app.requestSingleInstanceLock()) app.quit()
+if (!smoke && !app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => {
     if (win?.isMinimized()) win.restore()
@@ -80,6 +80,22 @@ else {
           return result.canceled ? null : result.filePaths[0]
         },
         openLink: (target) => shell.openExternal(target),
+        async openApp(target) {
+          if (process.platform === 'linux') {
+            const { spawn } = require('node:child_process')
+            await new Promise((resolve, reject) => {
+              const child = spawn(target, [], { shell: false, detached: true, stdio: 'ignore' })
+              child.once('error', reject)
+              child.once('spawn', () => {
+                child.unref()
+                resolve()
+              })
+            })
+            return
+          }
+          const message = await shell.openPath(target)
+          if (message) throw new Error(message)
+        },
         async openPath(target) {
           const message = await shell.openPath(target)
           if (message) throw new Error(message)

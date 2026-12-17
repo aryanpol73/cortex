@@ -182,12 +182,19 @@ test('natural language requests produce reviewable plans with no side effects', 
 test('model has a restricted context and cannot return arbitrary commands', async () => {
   const state = {
     settings: { model: 'test' },
-    workspaces: [{ name: 'Studio', id: 'w', root: '/not-sent', items: [{ target: 'private' }] }],
+    workspaces: [
+      {
+        ...require('../desktop/store.cjs').makeWorkspace('Studio', '/not-sent'),
+        id: 'w',
+        items: [{ type: 'app', name: 'Editor', target: 'private' }],
+      },
+    ],
     tasks: [],
   }
   const mock = (kind) => async (endpoint, body) => {
     assert.equal(endpoint, 'chat')
     assert(!JSON.stringify(body).includes('/not-sent'))
+    assert(!JSON.stringify(body).includes('private'))
     return { message: { content: JSON.stringify({ kind, workspace: 'Studio', text: 'hi' }) } }
   }
   await assert.rejects(askModel('run this', state, mock('exec')))
@@ -202,4 +209,37 @@ test('example projects are optional and disconnecting leaves actual files untouc
   await call('clearExamples')
   assert.equal((await call('state')).workspaces.length, 1)
   await fs.access(path.join(profile, 'Examples', 'Atlas Studio', 'Design brief.md'))
+})
+test('open commands resolve approved apps, links and unambiguous local files only', async (t) => {
+  const { call, apply, write, root, opened } = await setup(t)
+  await write('a file.txt')
+  await call('attach', { type: 'link', target: 'https://example.org/notes' })
+  await apply((await call('ask', { query: 'open a file.txt' })).plan)
+  await apply((await call('ask', { query: 'open example.org' })).plan)
+  assert.deepEqual(opened, [path.join(root, 'a file.txt'), 'https://example.org/notes'])
+  assert.equal((await call('ask', { query: 'open ../state.db' })).kind, 'search')
+  assert.equal((await call('ask', { query: 'launch arbitrary.exe' })).kind, 'search')
+})
+test('app suggestions use saved file types and deduplicate targets', async (t) => {
+  const { call, ws, pick, root, profile, write, opened } = await setup(t)
+  await write('one.md')
+  await call('attach', { type: 'file', rel: 'one.md' })
+  const executable = path.join(root, process.platform === 'darwin' ? 'Editor.app' : 'Editor.exe')
+  if (process.platform === 'darwin') await fs.mkdir(executable)
+  else await fs.writeFile(executable, 'stub', { mode: 0o755 })
+  pick(executable)
+  await call('attach', { type: 'app', ws })
+  const other = path.join(profile, 'Other')
+  await fs.mkdir(other)
+  pick(other)
+  await call('create')
+  assert.equal((await call('recommend')).length, 0)
+  await fs.writeFile(path.join(other, 'plan.md'), '')
+  const recommendations = await call('recommend')
+  assert.equal(recommendations.length, 1)
+  assert.match(recommendations[0].reason, /Studio.*\.md/)
+  await call('attach', { type: 'suggestion', item: recommendations[0].item.id })
+  assert.deepEqual(await call('recommend'), [])
+  assert.deepEqual(opened, [])
+  assert.equal((await call('ask', { query: 'launch Editor' })).plan.rows[0].type, 'app')
 })

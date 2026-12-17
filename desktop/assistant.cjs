@@ -35,6 +35,25 @@ function localIntent(query, s) {
     if (titles.length === 1) return { kind: 'complete', task: titles[0].id }
     return { kind: 'tasks', ws: named?.id }
   }
+  const open = q.match(/^(?:open|launch|start)\s+(?:the\s+)?(.+)/i)
+  if (open && ws) {
+    const name = open[1].toLowerCase().trim()
+    const match = live(ws).filter(
+      (i) => i.type !== 'folder' && [i.name, i.target].some((v) => v.toLowerCase() === name),
+    )
+    if (match.length === 1) {
+      const item = match[0]
+      return {
+        kind: 'open',
+        ws: ws.id,
+        ...(item.type === 'file' ? { rel: item.target } : { item: item.id }),
+      }
+    }
+    if (['folder', 'workspace folder', 'project folder'].includes(name))
+      return { kind: 'open', ws: ws.id, item: 'root' }
+    if (!named && !/^(?:my )?(?:organizer|files|tasks|connections|graph|map)$/i.test(name))
+      return { kind: 'lookup', ws: ws.id, text: open[1] }
+  }
   if (/^(?:find|search(?: for)?|look for|locate)\s+/i.test(q))
     return { kind: 'search', text: q.replace(/^(?:find|search(?: for)?|look for|locate)\s+/i, '') }
   if (/\b(tasks|to dos|todos|pending|unfinished|left to do)\b/.test(lower))

@@ -70,8 +70,8 @@ async function sample(s, profile) {
   }
   for (const [index, title] of [
     [0, 'Review the onboarding flow'],
-    [2, 'Prepare the interview questions'],
-    [1, 'Test offline reading'],
+    [3, 'Prepare the interview questions'],
+    [2, 'Test offline reading'],
     [0, 'Update the design tokens'],
   ]) {
     const w = created.find((w) => w.tint === index)
