@@ -27,11 +27,21 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: node tests/desktop.cjs
-      - name: Build installer
-        run: npx --no-install electron-builder --win nsis --x64 --publish never
+      - name: Build installer and portable app
+        run: npx --no-install electron-builder --win nsis portable --x64 --publish never
+      - name: Collect Windows downloads
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $portable = "Cortex-$version-Windows-x64"
+          $setup = "Cortex-Setup-$version-Windows-x64.exe"
+          New-Item -ItemType Directory -Path downloads
+          Copy-Item "release/$setup" downloads/
+          Compress-Archive -Path "release/$portable.exe", "docs/THIRD_PARTY_NOTICES.txt" -DestinationPath "downloads/$portable.zip" -CompressionLevel NoCompression
       - uses: actions/upload-artifact@v5
         with:
           name: Cortex-Windows-x64
-          path: release/*.exe
+          path: downloads/
+          compression-level: 0
           if-no-files-found: error
           retention-days: 14

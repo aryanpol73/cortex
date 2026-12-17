@@ -1521,3 +1521,246 @@ dialog form:not(.ask) {
     max-width: 23%;
   }
 }
+.search-dock {
+  display: flex;
+  width: 49%;
+  min-width: 262px;
+  max-width: 500px;
+  gap: 6px;
+  align-items: center;
+}
+.search-dock .search-button {
+  min-width: 0;
+  flex: 1;
+}
+.search-dock button {
+  -webkit-app-region: no-drag;
+}
+.voice-top {
+  color: var(--lav);
+  background: #262239;
+  border: 1px solid #3a3454;
+  width: 32px;
+  height: 32px;
+}
+.voice-button {
+  color: var(--lav);
+}
+.voice-button.listening,
+.voice-button.starting {
+  color: #fcaeb8;
+}
+.listening[role='status'] {
+  text-align: center;
+  padding: 42px 12px 32px;
+}
+.listening h2 {
+  margin: 24px 0 6px;
+}
+.voice-bars {
+  display: flex;
+  height: 68px;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+}
+.voice-bars i {
+  width: 4px;
+  height: 40px;
+  background: linear-gradient(#b59dfd, #779cfa);
+  border-radius: 4px;
+  animation: soundwave 0.85s alternate ease-in-out infinite;
+}
+.speech-note {
+  color: #cbc2ec;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.stop-voice {
+  position: fixed;
+  bottom: 18px;
+  right: 18px;
+  z-index: 24;
+  color: var(--lav);
+  border-color: #7564b1;
+  box-shadow: 0 6px 20px #0008;
+}
+@keyframes soundwave {
+  from {
+    transform: scaleY(0.18);
+    opacity: 0.7;
+  }
+  to {
+    transform: scaleY(1.5);
+  }
+}
+.routine-banner {
+  background: radial-gradient(ellipse at top right, #372e5a, transparent 64%), #191825;
+  border: 1px solid #403557;
+  border-radius: 16px;
+  padding: 23px;
+}
+.routine-banner > .line {
+  gap: 14px;
+}
+.routine-banner h2 {
+  margin-bottom: 3px;
+}
+.routine-banner p {
+  color: #bcb6d2;
+}
+.templates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+.templates button {
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  align-items: flex-start;
+  gap: 7px;
+  line-height: 1.4;
+  background: #14151c91;
+  border: 1px solid #ffffff14;
+  border-radius: 11px;
+}
+.templates button:hover {
+  background: #302941;
+  border-color: #7864bc;
+}
+.templates svg {
+  color: #bcaaff;
+  margin-bottom: 3px;
+}
+.templates button:nth-child(2) svg {
+  color: #84c6ff;
+}
+.templates button:last-child svg {
+  color: #68d9b4;
+}
+.templates small {
+  font-size: 12px;
+}
+.schedule-hint {
+  margin: 18px 1px;
+  line-height: 1.5;
+}
+.routine-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px 21px;
+  border-top: 1px solid var(--edge);
+}
+.routine-row > .line {
+  width: 100%;
+}
+.routine-row small,
+.routine-row p,
+.routine-row .project-tag {
+  max-width: 100%;
+}
+.routine-row h3 {
+  font-size: 15px;
+}
+.routine-row .receipt {
+  white-space: pre-wrap;
+  color: #c5c7d5;
+  user-select: text;
+}
+.receipt-actions {
+  flex-wrap: wrap;
+}
+.receipt-actions .btn {
+  font-size: 12px;
+  height: 33px;
+}
+.switch {
+  border-radius: 22px;
+  background: #3f424e;
+  width: 34px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+}
+.switch i {
+  border-radius: 50%;
+  height: 14px;
+  width: 14px;
+  background: #ddd;
+  transition: transform 0.2s;
+}
+.switch[aria-checked='true'] {
+  background: var(--lav);
+}
+.switch[aria-checked='true'] i {
+  transform: translateX(14px);
+  background: #1f1735;
+}
+.routine-form {
+  gap: 14px;
+}
+.routine-form select {
+  max-width: none;
+  width: 100%;
+}
+.routine-form > small {
+  margin-top: -9px;
+}
+.step-grid {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+.step-grid button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  font-size: 12.5px;
+  text-align: left;
+}
+.step-grid button .checkbox {
+  margin-left: auto;
+}
+.step-grid button:hover,
+.step-grid button[aria-checked='true'] {
+  color: var(--lav);
+  background: var(--tint);
+  border-color: #564981;
+}
+@media (max-width: 1050px) {
+  .nav-item {
+    gap: 7px;
+    font-size: 12.8px;
+  }
+  .templates button {
+    padding: 12px;
+  }
+  .auto-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-height: 740px) {
+  .routine-form {
+    gap: 12px;
+    padding-block: 14px;
+  }
+  .routine-form input,
+  .routine-form select {
+    height: 35px;
+  }
+  .step-grid button {
+    padding-block: 8px;
+  }
+  .nav-item {
+    height: 31px;
+  }
+}

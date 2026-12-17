@@ -1,3 +1,5 @@
+import { RoutineForm } from './Automations'
+import { useVoice, VoiceButton, ReadAloud } from './Voice'
 import {
   useEffect,
   useRef,
@@ -332,16 +334,31 @@ function SnapshotDialog({ a, busy, state, w }: Props & { w: Workspace }) {
     </Shell>
   )
 }
-function Command({ state, a, busy, initial }: { initial?: string } & Props) {
+function Command({ state, a, busy, initial, begin }: { initial?: string; begin?: boolean } & Props) {
   const [q, set] = useState(initial || '')
   const needle = q.toLowerCase().trim()
   const workspaces = state.workspaces
     .filter((w) => [w.name, ...w.tags].some((x) => x.toLowerCase().includes(needle)))
     .slice(0, 4)
   const tasks = state.tasks.filter((t) => !t.done && t.title.toLowerCase().includes(needle)).slice(0, 3)
-  const ask = (query: string) =>
+  const voice = useVoice(state, a, !!begin, (text) => ask(text, true), set)
+  const ask = (query: string, fromMic = voice.spoken) =>
     a.run(async () => {
       const answer = await api<Answer>('ask', { query })
+      voice.reply(answer, fromMic)
+      if (answer.kind === 'automations') return a.go('Automations')
+      if (answer.kind === 'draft') return a.modal({ type: 'routine', rule: answer.rule })
+      if (answer.kind === 'routine' && answer.rule) {
+        if (!answer.rule.enabled)
+          return a.modal({
+            type: 'result',
+            title: 'Automation paused',
+            message: 'Enable this automation before running it.',
+          })
+        await api('runRoutine', { id: answer.rule.id })
+        await a.refresh()
+        return a.go('Automations')
+      }
       if (answer.kind === 'plan' && answer.plan) return a.modal({ type: 'plan', plan: answer.plan })
       if (answer.kind === 'answer')
         return a.modal({ type: 'result', title: 'Cortex', message: answer.text || 'No answer.' })
@@ -368,7 +385,7 @@ function Command({ state, a, busy, initial }: { initial?: string } & Props) {
         <form
           className="ask"
           onSubmit={submit(() => {
-            if (needle && !busy) ask(q)
+            if (needle && !busy && voice.phase === 'off') ask(q)
           })}
         >
           <Sparkles size={20} />
@@ -379,11 +396,33 @@ function Command({ state, a, busy, initial }: { initial?: string } & Props) {
             onChange={(e) => set(e.target.value)}
             placeholder="Ask a question, find a file, or add a task…"
           />
-          <button disabled={!needle || busy} className="send" aria-label="Send">
+          {state.platform === 'win32' && (
+            <VoiceButton phase={voice.phase} listen={voice.listen} disabled={busy} />
+          )}
+          <button
+            disabled={!needle || busy || voice.phase !== 'off'}
+            className="send"
+            aria-label="Send"
+          >
             <ArrowUp size={18} />
           </button>
         </form>
-        {busy ? (
+        {voice.note && (
+          <p className="speech-note" role="status">
+            {voice.note}
+          </p>
+        )}
+        {voice.phase !== 'off' ? (
+          <div className="listening" role="status">
+            <div className="voice-bars">
+              {Array.from({ length: 19 }, (_, i) => (
+                <i key={i} style={{ animationDelay: -i * 0.19 + 's' }} />
+              ))}
+            </div>
+            <h2>{voice.phase === 'starting' ? 'Starting Windows speech…' : 'Listening…'}</h2>
+            <p>Say one command. Press Escape to cancel.</p>
+          </div>
+        ) : busy ? (
           <p className="pulse">Working locally…</p>
         ) : !needle ? (
           <>
@@ -477,7 +516,13 @@ function ModalBody(props: Props & { m: Modal }) {
   }
   switch (m.type) {
     case 'command':
-      return <Command {...props} initial={m.query} />
+      return <Command {...props} initial={m.query} begin={m.voice} />
+    case 'routine':
+      return (
+        <Shell a={a} title={m.rule?.id ? 'Edit automation' : 'New automation'} wide>
+          <RoutineForm {...props} rule={m.rule} />
+        </Shell>
+      )
     case 'plan':
       return <PlanDialog {...props} plan={m.plan} />
     case 'snapshot':
@@ -487,6 +532,7 @@ function ModalBody(props: Props & { m: Modal }) {
         <Shell title={m.title} a={a}>
           <div className="dialog-body">
             <p className="answer">{m.message}</p>
+            {state.platform === 'win32' && <ReadAloud a={a} text={m.message} />}
             <button className="btn primary" onClick={() => a.modal(null)}>
               Done
             </button>
@@ -648,7 +694,7 @@ function ModalBody(props: Props & { m: Modal }) {
                     type: 'confirm',
                     title: 'Disconnect ' + m.w.name + '?',
                     message:
-                      'This removes its tasks, snapshots, and undo history from Cortex. Files on disk stay where they are.',
+                      'This removes its tasks, snapshots, automations, and undo history from Cortex. Files on disk stay where they are.',
                     method: 'disconnect',
                     data: { ws: m.w.id },
                     button: 'Disconnect',

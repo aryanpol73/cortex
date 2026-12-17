@@ -1,4 +1,6 @@
 const path = require('node:path')
+const routines = require('./routines.cjs')
+const clock = Symbol('clock')
 const fs = require('node:fs/promises')
 const { scan, entry, directory, canOpen, planMoves, moveOne, check } = require('./files.cjs')
 const {
@@ -51,6 +53,22 @@ async function validate(w, item) {
 function createCore(filename, platform) {
   const store = openStore(filename)
   const plans = new Map()
+  function persist(s, events = []) {
+    if (
+      s.active &&
+      s.active !== store.data.active &&
+      s.workspaces.some((w) => w.id === store.data.active)
+    )
+      events.push(...routines.processEvent(s, 'switch', now(), s.active))
+    store.save(s)
+    for (const event of events) {
+      try {
+        platform.deliver?.(event, s.routines.find((r) => r.id === event.rule)?.speak)
+      } catch {
+        /* Saved in inbox even if desktop notifications are unavailable. */
+      }
+    }
+  }
   let windows = []
   const task = (s, key) => {
     const t = s.tasks.find((t) => t.id === key)
@@ -212,7 +230,7 @@ function createCore(filename, platform) {
           : 'Opened ' + plan.ready[selected[0]].item.name,
         w,
       )
-      store.save(s)
+      persist(s)
     }
     for (const item of positioning) {
       if (!(await platform.place(item)))
@@ -222,10 +240,31 @@ function createCore(filename, platform) {
   }
   async function dispatch(method, p = {}) {
     const s = structuredClone(store.data)
+    s.routines ??= []
+    s.inbox ??= []
     const workspace = () => resolveWorkspace(s, p.ws)
     switch (method) {
+      case clock: {
+        const events = routines.processEvent(s, p.startup ? 'startup' : 'tick', p.time)
+        if (events.length) persist(s, events)
+        return events
+      }
+      case 'saveRoutine':
+      case 'readReceipt':
+      case 'runRoutine':
+      case 'toggleRoutine':
+      case 'removeRoutine': {
+        const events = routines.update(s, method, p, now())
+        persist(s, events)
+        return events[0] || true
+      }
+      case 'voiceSettings': {
+        s.voice = { reply: p.reply === true, auto: p.auto === true }
+        break
+      }
       case 'state':
         return {
+          voice: { reply: true, auto: false },
           ...s,
           platform: process.platform,
           profile: platform.profile,
@@ -249,6 +288,8 @@ function createCore(filename, platform) {
         return assistant.models()
       case 'ask': {
         const q = clean(p.query, 600)
+        const routine = routines.interpret(q, s, now())
+        if (routine) return routine
         let intent = assistant.localIntent(q, s)
         if (!intent && s.settings.model) {
           try {
@@ -341,6 +382,8 @@ function createCore(filename, platform) {
             : [workspace().id]
         s.workspaces = s.workspaces.filter((w) => !removed.includes(w.id))
         s.tasks = s.tasks.filter((t) => !removed.includes(t.ws))
+        s.routines = s.routines.filter((r) => !removed.includes(r.ws))
+        s.inbox = s.inbox.filter((r) => !removed.includes(r.ws))
         s.activity = s.activity.filter((t) => !removed.includes(t.ws))
         if (removed.includes(s.active)) s.active = s.workspaces[0]?.id || null
         break
@@ -437,7 +480,7 @@ function createCore(filename, platform) {
       default:
         throw new Error('Unsupported request')
     }
-    store.save(s)
+    persist(s)
     return s.active || true
   }
   // Wait for each write before accepting the next operation. Avoid losing edits during native dialogs.
@@ -447,6 +490,9 @@ function createCore(filename, platform) {
       const work = queue.then(() => dispatch(method, p))
       queue = work.catch(() => {})
       return work
+    },
+    tick(time = now(), startup = false) {
+      return this.call(clock, { time, startup })
     },
     close() {
       store.close()

@@ -38,7 +38,37 @@ export type Log = {
   time: number
   moves?: { from: string; to: string }[]
 }
+export type Trigger = 'once' | 'daily' | 'weekdays' | 'switch' | 'manual' | 'startup'
+export type Step = 'task' | 'snapshot' | 'brief' | 'organize' | 'restore'
+export interface Routine {
+  id: string
+  name: string
+  ws: string | null
+  enabled: boolean
+  trigger: Trigger
+  time: string
+  at: number | null
+  next: number | null
+  last: number | null
+  steps: Step[]
+  message: string
+  speak: boolean
+}
+export interface Receipt {
+  id: string
+  rule: string
+  name: string
+  ws: string | null
+  time: number
+  message: string
+  read: boolean
+  review: Step[]
+  reason: string
+}
 export interface State {
+  routines: Routine[]
+  inbox: Receipt[]
+  voice: { reply: boolean; auto: boolean }
   active: string | null
   platform: string
   profile: string
@@ -58,19 +88,31 @@ export type Plan = {
   skipped: { name: string; reason: string }[]
 }
 export type View =
-  'Home' | 'Workspaces' | 'Tasks' | 'Organizer' | 'Connections' | 'Activity' | 'Settings' | 'Workspace'
+  | 'Automations'
+  | 'Home'
+  | 'Workspaces'
+  | 'Tasks'
+  | 'Organizer'
+  | 'Connections'
+  | 'Activity'
+  | 'Settings'
+  | 'Workspace'
 export type Modal =
-  | { type: 'command'; query?: string }
+  | { type: 'command'; query?: string; voice?: boolean }
+  | { type: 'routine'; rule?: Partial<Routine> }
   | { type: 'task'; task?: Task; ws?: string | null }
   | { type: 'snapshot' | 'edit' | 'link'; w: Workspace }
   | { type: 'plan'; plan: Plan }
   | { type: 'result'; title: string; message: string }
   | { type: 'confirm'; title: string; message: string; button: string; method: string; data?: Payload }
 export type Payload = Record<string, unknown>
-export type Answer = { kind: string; plan?: Plan; ws?: string; text?: string }
+export type Answer = { kind: string; rule?: Routine; plan?: Plan; ws?: string; text?: string }
 declare global {
   interface Window {
-    cortex: { call: (method: string, payload?: Payload) => Promise<unknown> }
+    cortex: {
+      onEvent: (cb: (e: { type: string; data?: Receipt }) => void) => () => void
+      call: (method: string, payload?: Payload) => Promise<unknown>
+    }
   }
 }
 export function api<T>(method: string, data?: Payload): Promise<T> {

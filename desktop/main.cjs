@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, shell, session, Menu, Notification } = require('electron')
 const path = require('node:path')
 const { pathToFileURL } = require('node:url')
 const { createCore } = require('./core.cjs')
@@ -7,7 +7,45 @@ const { capture, place } = require('./windows.cjs')
 const page = path.join(__dirname, '..', 'dist', 'index.html')
 const smoke = !app.isPackaged && process.env.CORTEX_TEST_PROFILE
 if (smoke) app.setPath('userData', path.resolve(smoke))
-let win, core
+let win, core, timer
+const send = (type, data) => {
+  if (win && !win.isDestroyed()) win.webContents.send('cortex:event', { type, data })
+}
+const speech = require('./speech.cjs').createSpeech({ ready: () => send('listening') })
+let speechId = 0,
+  listenEpoch = 0
+function stopVoice() {
+  listenEpoch++
+  speech.stop()
+}
+async function speak(text, automatic = false) {
+  if (automatic && speech.active()) return
+  const id = ++speechId
+  send('speaking')
+  try {
+    return await speech.speak(text)
+  } finally {
+    if (id === speechId) send('silent')
+  }
+}
+function deliver(event, readAloud) {
+  send('receipt', event)
+  if (readAloud) speak(event.message, true).catch(() => send('speechError'))
+  if (!smoke && Notification.isSupported()) {
+    const notification = new Notification({
+      title: event.name,
+      body: event.message.slice(0, 200),
+      silent: !!readAloud,
+    })
+    notification.on('click', () => {
+      if (win?.isMinimized()) win.restore()
+      win?.show()
+      win?.focus()
+      send('inbox')
+    })
+    notification.show()
+  }
+}
 
 function createWindow() {
   const mac = process.platform === 'darwin'
@@ -35,7 +73,9 @@ function createWindow() {
   win.webContents.on('will-navigate', (event) => event.preventDefault())
   win.webContents.on('will-attach-webview', (event) => event.preventDefault())
   win.once('ready-to-show', () => win.show())
+  win.webContents.on('did-start-navigation', () => stopVoice())
   win.on('closed', () => {
+    stopVoice()
     win = null
   })
   win.loadFile(page)
@@ -61,6 +101,7 @@ else {
       const profile = app.getPath('userData')
       core = createCore(path.join(profile, 'cortex.sqlite'), {
         profile,
+        deliver,
         version: app.getVersion(),
         capture,
         place,
@@ -112,12 +153,28 @@ else {
         )
           throw new Error('Untrusted sender')
         try {
+          if (method === 'stopSpeech') {
+            stopVoice()
+            return { value: true }
+          }
+          if (method === 'speak') return { value: await speak(payload?.text) }
+          if (method === 'listen') {
+            const ticket = ++listenEpoch
+            const state = await core.call('state')
+            if (ticket !== listenEpoch) return { value: null }
+            if (!win?.isFocused()) throw new Error('Bring Cortex to the foreground before listening.')
+            return { value: await speech.listen(state) }
+          }
           return { value: await core.call(method, payload) }
         } catch (err) {
           return { error: err.message || 'Operation failed' }
         }
       })
       createWindow()
+      const tick = (startup = false) =>
+        core.tick(Date.now(), startup).catch(() => send('schedulerError'))
+      tick(true)
+      timer = setInterval(() => tick(), 15000)
       app.on('activate', () => {
         if (!win) createWindow()
       })
@@ -129,5 +186,9 @@ else {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
   })
-  app.on('will-quit', () => core?.close())
+  app.on('will-quit', () => {
+    clearInterval(timer)
+    stopVoice()
+    core?.close()
+  })
 }

@@ -129,6 +129,21 @@ async function main() {
       ),
       true,
     )
+    await nav('Automations')
+    await page.getByText('Morning focus', { exact: true }).click()
+    await click('Save automation', dialog())
+    await command('run morning focus')
+    await click('Review restore')
+    await expect(dialog()).toBeVisible()
+    await page.keyboard.press('Escape')
+    assert.deepEqual(await opened(), [])
+    await command('Remind me to take a break in ten minutes')
+    await expect(dialog().getByLabel('Automation name')).toHaveValue('take a break')
+    await click('Save automation', dialog())
+    await expect(dialog()).toHaveCount(0)
+    await page.getByRole('switch', { name: 'Pause Morning focus' }).click()
+    await expect(page.getByRole('switch', { name: 'Enable Morning focus' })).toBeVisible()
+    console.log('✓ Automation editor, manual command, restore approval, reminder and pause')
     if (process.platform === 'win32') {
       const results = await page.evaluate(() => window.cortex.call('capture'))
       assert.ok(Array.isArray(results))

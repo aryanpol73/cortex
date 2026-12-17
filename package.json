@@ -1,7 +1,7 @@
 {
   "name": "cortex-desktop",
   "productName": "Cortex",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "A local-first desktop for picking up work where you left off",
   "author": "aryanpol73",
@@ -39,7 +39,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "Cortex-Setup-${version}-Windows-x64.exe"
     },
     "directories": {
       "output": "release"
@@ -49,7 +50,10 @@
         "from": "docs/THIRD_PARTY_NOTICES.txt",
         "to": "THIRD_PARTY_NOTICES.txt"
       }
-    ]
+    ],
+    "portable": {
+      "artifactName": "Cortex-${version}-Windows-x64.exe"
+    }
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

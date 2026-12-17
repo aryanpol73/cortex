@@ -17,6 +17,9 @@ import {
   Sparkles,
   Waypoints,
   X,
+  Mic,
+  Zap,
+  VolumeX,
   type LucideIcon,
 } from 'lucide-react'
 import {
@@ -41,8 +44,17 @@ const nav: [View, LucideIcon][] = [
   ['Tasks', CircleCheck],
   ['Organizer', FolderOpen],
   ['Connections', Waypoints],
+  ['Automations', Zap],
   ['Activity', Activity],
 ]
+function StopVoice() {
+  return (
+    <button className="btn stop-voice" onClick={() => api('stopSpeech')}>
+      <VolumeX size={16} />
+      Stop speaking
+    </button>
+  )
+}
 function App() {
   const [state, setState] = useState<State>()
   const [view, setView] = useState<View>('Home')
@@ -55,6 +67,7 @@ function App() {
   const [busy, setBusy] = useState(false)
   const [sidebar, showSide] = useState(true)
   const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
+  const [speaking, setSpeaking] = useState(false)
   const [fatal, setFatal] = useState('')
   const [, setTick] = useState(0)
   const timer = useRef<number>(0)
@@ -67,6 +80,24 @@ function App() {
     timer.current = window.setTimeout(() => setNote(null), bad ? 6500 : 2800)
   }
   const refresh = useCallback(async () => setState(await api<State>('state')), [])
+  useEffect(
+    () =>
+      window.cortex.onEvent((event) => {
+        if (event.type === 'receipt') {
+          void refresh()
+          if (event.data) toast(event.data.name + ' · Check Automations')
+        }
+        if (event.type === 'inbox') {
+          setView('Automations')
+          modal(null)
+          void refresh()
+        }
+        if (event.type === 'speaking' || event.type === 'silent') setSpeaking(event.type === 'speaking')
+        if (event.type === 'speechError') toast('Could not read this reminder aloud.', true)
+        if (event.type === 'schedulerError') toast('Check your automation schedules.', true)
+      }),
+    [refresh],
+  )
   const reload = () => setReload((k) => k + 1)
   useEffect(() => {
     refresh().catch((e) => setFatal(errorMessage(e)))
@@ -105,6 +136,10 @@ function App() {
     const keys = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return
       const key = e.key.toLowerCase()
+      if (key === ' ' && e.shiftKey && !m && !busy && state?.platform === 'win32') {
+        e.preventDefault()
+        modal({ type: 'command', voice: true })
+      }
       if (key === 'k') {
         e.preventDefault()
         if (!busy) modal(m?.type === 'command' ? null : { type: 'command' })
@@ -120,7 +155,7 @@ function App() {
     }
     document.addEventListener('keydown', keys)
     return () => document.removeEventListener('keydown', keys)
-  }, [active, m, busy])
+  }, [active, m, busy, state?.platform])
   async function run(work: () => Promise<void>) {
     if (busy) return
     setBusy(true)
@@ -206,11 +241,23 @@ function App() {
           >
             <PanelLeft size={17} />
           </button>
-          <button className="search-button" onClick={() => modal({ type: 'command' })}>
-            <Search size={15} />
-            <span>Ask Cortex or search…</span>
-            <kbd>{mac ? '⌘ K' : 'Ctrl K'}</kbd>
-          </button>
+          <div className="search-dock">
+            <button className="search-button" onClick={() => modal({ type: 'command' })}>
+              <Search size={15} />
+              <span>Ask Cortex or search…</span>
+              <kbd>{mac ? '⌘ K' : 'Ctrl K'}</kbd>
+            </button>
+            {state.platform === 'win32' && (
+              <button
+                className="icon voice-top"
+                title="Voice assistant · Ctrl+Shift+Space"
+                aria-label="Voice assistant"
+                onClick={() => modal({ type: 'command', voice: true })}
+              >
+                <Mic size={16} />
+              </button>
+            )}
+          </div>
           <button className="local" title="Local settings" onClick={() => go('Settings')}>
             {busy ? <LoaderCircle className="spin" size={14} /> : <i />}
             {state.settings.model ? 'Ollama' : 'Local mode'}
@@ -230,6 +277,9 @@ function App() {
               >
                 <Icon size={18} />
                 <span>{page}</span>
+                {page === 'Automations' && state.inbox.some((e) => !e.read) && (
+                  <small>{state.inbox.filter((e) => !e.read).length}</small>
+                )}
                 {page === 'Tasks' && open > 0 && <small>{open}</small>}
               </button>
             ))}
@@ -303,8 +353,27 @@ function App() {
           <Views {...{ a, w, state, index, issue, view, filter, taskWs, reload, busy }} />
         </div>
       </main>
-      {m && <Dialogs key={m.type} m={m} a={a} state={state} busy={busy} feedback={feedback} />}
-      {!m && feedback}
+      {m && (
+        <Dialogs
+          key={m.type}
+          m={m}
+          a={a}
+          state={state}
+          busy={busy}
+          feedback={
+            <>
+              {feedback}
+              {speaking && <StopVoice />}
+            </>
+          }
+        />
+      )}
+      {!m && (
+        <>
+          {feedback}
+          {speaking && <StopVoice />}
+        </>
+      )}
     </div>
   )
 }

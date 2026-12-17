@@ -8,7 +8,7 @@
 
 ## Run it
 
-**Windows x64** · For a prebuilt installer, open a successful [desktop build](https://github.com/aryanpol73/cortex/actions/workflows/desktop.yml) while signed in to GitHub and download the **Cortex-Windows-x64** artifact. Extract the ZIP first. The installer is unsigned and each artifact is retained for 14 days.
+**Windows x64** · [Download the latest release](https://github.com/aryanpol73/cortex/releases/latest). Choose the Setup executable to install, or extract the portable ZIP and run Cortex directly. Both builds are unsigned. Windows may display a publisher warning.
 
 **From source** · Install Node.js 24 with npm and Git. From PowerShell or a terminal, run
 
@@ -38,7 +38,7 @@ Press **Ctrl+K** or click the search bar. Use **Ctrl+B** to collapse the sidebar
 | Try typing | What happens |
 | --- | --- |
 | `What was I working on?` | Read the last snapshot note, open tasks, and recently changed files. |
-| `Remind me to review designs in Atlas Studio` | Review a new project task. Tasks are a persistent list without timed notifications. |
+| `Remind me to review designs in Atlas Studio` | Review a new project task. Include a time to schedule a reminder. |
 | `Complete review designs` | Confirm completion of a matching task. |
 | `Open Design brief.md` | Review the exact local file before opening it. |
 | `Find notes` | Filter the active folder by filename or relative path. |
@@ -47,6 +47,19 @@ Press **Ctrl+K** or click the search bar. Use **Ctrl+B** to collapse the sidebar
 | `Show connections` | Explore the project map. |
 
 Cortex uses built-in commands first. It recommends previously saved apps by comparing project tags and file extensions with your pinned files and snapshots. The ranking runs on your device. Hover over a suggestion to see its path.
+
+### Voice and automations
+
+On Windows, press **Ctrl+Shift+Space** inside Cortex or click the microphone. Wait for **Listening**, speak once, then check the transcript and press Enter. Escape or switching away cancels listening. Voice uses Windows PowerShell and System.Speech locally. Install an English speech recognizer, allow desktop microphone access, and select a default microphone. Free dictation depends on your speech pack. Cortex does not save audio. Submitted text follows the same command and optional model settings as typed input.
+
+- Say **“Remind me to stretch in ten minutes”** or **“Remind me to review notes every weekday at 9 am”**. Check the date and workspace, then save.
+- In **Automations**, save **Morning focus**, then say **“Run Morning focus”**. Check the inbox for open tasks and choose what to restore.
+- Customize **Wrap up** to save a snapshot and review file moves, or trigger a routine on startup or when switching projects. Use **Read aloud** for spoken reminders on Windows. Notifications and spoken messages can reveal task names to nearby people.
+- Use **Ctrl+K** for the same commands without a microphone. Automatic submission of high-confidence transcripts is off by default. Launches and file moves still require review.
+
+Cortex checks schedules every 15 seconds while open. At startup or after sleep, each overdue schedule runs once. Daily and weekday schedules use local time. The local profile stores up to 50 automations and the last 100 inbox entries. Removing a routine clears its entries.
+
+![Morning focus and its restore request in the Cortex inbox](docs/automations.webp)
 
 ### Optional local AI
 

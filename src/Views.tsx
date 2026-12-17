@@ -1,3 +1,4 @@
+import { Automations, VoiceSettings } from './Automations'
 import { useEffect, useState } from 'react'
 import {
   Activity,
@@ -692,6 +693,7 @@ function Settings({ a, state, busy }: Props) {
             </label>
           </div>
         </Panel>
+        <VoiceSettings {...{ state, a, busy }} />
         <Panel title="Local assistant" icon={Sparkles}>
           <div className="inside stack">
             <p>
@@ -780,6 +782,7 @@ function Settings({ a, state, busy }: Props) {
 export function Views(props: Props) {
   const { view, w, a } = props
   if (view === 'Tasks') return <Tasks key={'tasks-' + props.taskWs} {...props} />
+  if (view === 'Automations') return <Automations {...props} />
   if (view === 'Settings') return <Settings {...props} />
   if (view === 'Activity') return <ActivityView {...props} />
   if (!w)
