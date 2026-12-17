@@ -14,7 +14,8 @@
     "check": "tsc --noEmit && npm test && npm run build",
     "pack:win": "npm run check && electron-builder --win nsis --x64 --publish never",
     "pack:linux": "npm run check && electron-builder --linux AppImage --x64 --publish never",
-    "test:desktop": "npm run build && node tests/desktop.cjs"
+    "test:desktop": "npm run build && node tests/desktop.cjs",
+    "pack:portable": "npm run check && electron-builder --win portable --x64 --publish never"
   },
   "engines": {
     "node": ">=22.13.0"
@@ -42,7 +43,13 @@
     },
     "directories": {
       "output": "release"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "docs/THIRD_PARTY_NOTICES.txt",
+        "to": "THIRD_PARTY_NOTICES.txt"
+      }
+    ]
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",

@@ -137,17 +137,31 @@ async function main() {
         // Observe the test Electron window from this Node process, then move only that app.
         const { capture, place } = require('../desktop/windows.cjs')
         const electronPath = await fs.realpath(require('electron'))
-        const window = (await capture()).find(
-          (row) => row.target.toLowerCase() === electronPath.toLowerCase(),
-        )
+        const targetInfo = await app.evaluate(({ BrowserWindow, screen }) => {
+          const win = BrowserWindow.getAllWindows()[0]
+          if (win.isMinimized()) win.restore()
+          win.show()
+          win.focus()
+          return {
+            visible: win.isVisible(),
+            pid: process.pid,
+            bounds: win.getBounds(),
+            workArea: screen.getPrimaryDisplay().workArea,
+          }
+        })
+        const discovered = await capture()
+        console.log('Native test window', targetInfo, 'Windows returned', discovered.length, 'apps')
+        const window = discovered.find((row) => row.target.toLowerCase() === electronPath.toLowerCase())
         assert.ok(window, 'The test window should be visible to the capture helper')
-        assert.equal(
-          await place({ ...window, bounds: { ...window.bounds, x: 40, y: 45, maximized: false } }),
-          true,
-        )
+        const { workArea } = targetInfo
+        const x = workArea.x + Math.max(0, Math.min(40, workArea.width - window.bounds.width))
+        const y = workArea.y + Math.max(0, Math.min(45, workArea.height - window.bounds.height))
+        const placed = await place({ ...window, bounds: { ...window.bounds, x, y, maximized: false } })
+        assert.equal(placed, true)
         const after = (await capture()).find((row) => row.target === window.target)
+        console.log('Saved location', x, y, 'actual', after?.bounds)
         assert.ok(
-          after && Math.abs(after.bounds.x - 40) < 10 && Math.abs(after.bounds.y - 45) < 10,
+          after && Math.abs(after.bounds.x - x) < 10 && Math.abs(after.bounds.y - y) < 10,
           'The test window should move to its saved position',
         )
         console.log('✓ Captured and repositioned the Windows test window')

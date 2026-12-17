@@ -12,7 +12,27 @@ $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
 public static class CortexWindow {
+  private delegate bool Visitor(IntPtr hwnd, IntPtr state);
+  [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor cb, IntPtr state);
+  [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+  [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+  public static Dictionary<int,IntPtr> MainWindows() {
+    var found = new Dictionary<int,IntPtr>();
+    EnumWindows(delegate(IntPtr hwnd, IntPtr ignored) {
+      // GW_OWNER = 4. Ignore owned utility windows and hidden renderer surfaces.
+      if (!IsWindowVisible(hwnd) || GetWindow(hwnd, 4) != IntPtr.Zero) return true;
+      uint processId;
+      GetWindowThreadProcessId(hwnd, out processId);
+      Rect r;
+      if (GetWindowRect(hwnd, out r) && r.Right-r.Left >= 100 && r.Bottom-r.Top >= 80
+          && !found.ContainsKey((int)processId)) found.Add((int)processId, hwnd);
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
   [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
   [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
@@ -23,9 +43,15 @@ public static class CortexWindow {
 '@
 $payload = ConvertFrom-Json -InputObject $env:CORTEX_WINDOW_PAYLOAD
 function VisibleApps {
-  Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    $_.MainWindowHandle -ne 0 -and $_.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId -and $_.Path -and
-    $_.Id -ne $payload.self -and $_.Name -notin @('ApplicationFrameHost','ShellExperienceHost','StartMenuExperienceHost','SearchHost','SystemSettings','explorer','TextInputHost')
+  $handles = [CortexWindow]::MainWindows()
+  $currentSession = [Diagnostics.Process]::GetCurrentProcess().SessionId
+  foreach ($key in $handles.Keys) {
+    if ($key -eq $payload.self) {continue}
+    $app = Get-Process -Id $key -ErrorAction SilentlyContinue
+    if (!$app -or $app.SessionId -ne $currentSession) {continue}
+    if ($app.Name -in @('ApplicationFrameHost','ShellExperienceHost','StartMenuExperienceHost','SearchHost','SystemSettings','explorer','TextInputHost')) {continue}
+    try { $location = $app.Path } catch {continue}
+    if ($location) { [PSCustomObject]@{Path=$location; MainWindowHandle=$handles[$key]} }
   }
 }
 if ($payload.action -eq 'list') {
