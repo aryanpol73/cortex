@@ -1,0 +1,124 @@
+name: Publish Cortex v0.1.0
+on:
+  push:
+    branches: [stage-cortex-v0.1.0-f850d81]
+    paths: ['.github/workflows/publish-cortex-010.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: release-cortex-010
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'aryanpol73/cortex'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: aryanpol73/cortex
+      SOURCE: f850d815c7b51025c0b28dd7f1da2fd90adc76d3
+      PORTABLE: Cortex-0.1.0-Windows-x64.zip
+      INSTALLER: Cortex-Setup-0.1.0-Windows-x64.exe
+    steps:
+      - name: Verify the original Windows build and artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/actions/runs/50103941812" > run.json
+          jq -e --arg commit "$SOURCE" '.head_sha==$commit and .conclusion=="success" and .head_branch=="main"' run.json
+          gh api "repos/$GH_REPO/actions/artifacts/17138368277/zip" > installer.zip
+          echo "ab3dd031cb54ce487086fa63655295a8196ebafcca5168f875150609ce97805f  installer.zip" | sha256sum -c -
+          unzip -t installer.zip
+          unzip -p installer.zip 'Cortex Setup 0.1.0.exe' > "$INSTALLER"
+          test -s "$INSTALLER"
+          test "$(head -c2 "$INSTALLER")" = 'MZ'
+      - name: Reassemble and check the original portable download
+        shell: bash
+        run: |
+          set -euo pipefail
+          : > "$PORTABLE"
+          while read -r oid; do
+            for attempt in 1 2 3; do
+              if gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GH_REPO/git/blobs/$oid" > part && [ "$(git hash-object part)" = "$oid" ]; then break; fi
+              sleep 3
+            done
+            test "$(git hash-object part)" = "$oid"
+            cat part >> "$PORTABLE"
+          done <<'BLOBS'
+          b1a58a9c8875609813af1f65b11b545845ed56b2
+          c8fd973867b34a89c42cdbc220403afdc7b1d1ba
+          9922233653ce7817bf292c34e8bc2bcbcaf44bc7
+          130c2915b06eddeb00a9cca72c1199e29ac1fe8c
+          fc77330b3403341aa4fe0f4911d4e9734b30a536
+          04fb1aba8271bc5cf75377b8e6696fca1314a83e
+          4021beca27412a97197991d9b9c8fb2de88a2fbd
+          d8cf57a64eed3437d5e4ced2e9b0ecf055bd74f3
+          cf8a6ab5d957279d770ee866b3299bb86119188e
+          df723a3c2aba05674079917b7c081cb464ac297a
+          db1492543d6ee393de65bab37d5bf26b55d9190f
+          6706d9ee4195ef072c914fa1260ee083837d0be9
+          18681d3bf485683c5c9f9398f5d4579ea466ef1c
+          2f1ca855fee5a53cfde7c5311fe7eac6a8251446
+          56b22b7d64b5164ada5d8a95c1d5b3856e343e01
+          0b5a97092fc7efcc049e7dbd9a1214e9bff8ac24
+          167efeb5394e3f6f3858dc3f28694c1e4dfeda31
+          c614a2acafac8a63d9ad55c6fdb1531e59291fca
+          42583fcb6b9190386d246674279aa4a1179e6c34
+          95f2421541303cb37126481371f905d34859529b
+          1e868018a6bb5993def771eff6e4b54ec8cb426c
+          ec7867edb6f1726d5e6cba6160002f0e32f32e27
+          BLOBS
+          echo "bb27ffdc2290275fac7460a592ebc7130c00e298a260b31d374779968c7d35b0  $PORTABLE" | sha256sum -c -
+          unzip -t "$PORTABLE"
+          unzip -p "$PORTABLE" 'Cortex-0.1.0-Windows-x64.exe' > portable.exe
+          echo '2f66127507f9d15714e7a2757c25e498f93380ae4a230557cfd608ad80f3662b  portable.exe' | sha256sum -c -
+          sha256sum "$INSTALLER" "$PORTABLE" | tee SHA256SUMS.txt
+      - name: Publish the tested commit with both assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          Cortex 0.1.0 brings your project folders, apps, web links, and tasks together on your Windows desktop.
+
+          ## Download for Windows x64
+
+          - **Cortex-Setup-0.1.0-Windows-x64.exe** installs Cortex and adds a desktop shortcut.
+          - **Cortex-0.1.0-Windows-x64.zip** runs without installation. Extract the ZIP and open `Cortex-0.1.0-Windows-x64.exe`.
+          - **SHA256SUMS.txt** lists SHA-256 checksums for both downloads.
+
+          Both builds are unsigned. Windows may display a publisher warning. No Node.js installation, account, or API key is required.
+
+          ## Try it
+
+          Choose **Try examples** on first launch, or connect a project folder. Press **Ctrl+K** and ask “What was I working on?”
+
+          - Save a workspace snapshot with a note and restore selected apps, files, and links.
+          - Capture visible Windows apps and reopen them at their saved positions where supported.
+          - Keep unfinished tasks between sessions and explore shared tools and tags on the project map.
+          - Preview file moves and undo them from Activity while the files remain unchanged.
+          - Use built-in commands offline or connect a local Ollama model for additional questions.
+
+          Snapshots save references and window positions. Save edits inside each app before closing it. Cortex cannot recover unsaved work.
+
+          [Windows build and tests](https://github.com/aryanpol73/cortex/actions/runs/50103941812) · [Source and usage guide](https://github.com/aryanpol73/cortex/tree/v0.1.0)
+          NOTES
+          gh release create v0.1.0 "$INSTALLER" "$PORTABLE" SHA256SUMS.txt --target "$SOURCE" --title 'Cortex v0.1.0' --notes-file notes.md --latest
+      - name: Verify the published tag and downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/v0.1.0" --jq .sha)" = "$SOURCE"
+          gh release view v0.1.0 --json tagName,url,isDraft,isPrerelease,assets
+          gh release download v0.1.0 --dir verify
+          cmp SHA256SUMS.txt verify/SHA256SUMS.txt
+          cd verify
+          sha256sum --check SHA256SUMS.txt
+      - name: Remove this temporary staging branch after verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="repos/$GH_REPO/git/refs/heads/stage-cortex-v0.1.0-f850d81"
+          if [ "$(gh api "$ref" --jq .object.sha)" = "$GITHUB_SHA" ]; then
+            gh api -X DELETE "$ref"
+          fi
