@@ -8,7 +8,7 @@ const { scan, entry, planMoves, moveOne } = require('../desktop/files.cjs')
 const { askModel, localIntent } = require('../desktop/assistant.cjs')
 
 async function setup(t) {
-  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'cortex-'))
+  const profile = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'cortex-')))
   const root = path.join(profile, 'Studio')
   await fs.mkdir(root)
   const opened = []

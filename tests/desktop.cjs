@@ -7,7 +7,7 @@ const path = require('node:path')
 const { _electron: electron, expect } = require('@playwright/test')
 
 async function main() {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'cortex-desktop-'))
+  const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'cortex-desktop-')))
   const folder = path.join(tmp, 'Atlas Work')
   const profile = path.join(tmp, 'profile')
   await Promise.all([fs.mkdir(folder), fs.mkdir(profile)])
@@ -133,6 +133,25 @@ async function main() {
       const results = await page.evaluate(() => window.cortex.call('capture'))
       assert.ok(Array.isArray(results))
       console.log('✓ Windows process discovery')
+      if (process.env.GITHUB_ACTIONS === 'true') {
+        // Observe the test Electron window from this Node process, then move only that app.
+        const { capture, place } = require('../desktop/windows.cjs')
+        const electronPath = await fs.realpath(require('electron'))
+        const window = (await capture()).find(
+          (row) => row.target.toLowerCase() === electronPath.toLowerCase(),
+        )
+        assert.ok(window, 'The test window should be visible to the capture helper')
+        assert.equal(
+          await place({ ...window, bounds: { ...window.bounds, x: 40, y: 45, maximized: false } }),
+          true,
+        )
+        const after = (await capture()).find((row) => row.target === window.target)
+        assert.ok(
+          after && Math.abs(after.bounds.x - 40) < 10 && Math.abs(after.bounds.y - 45) < 10,
+          'The test window should move to its saved position',
+        )
+        console.log('✓ Captured and repositioned the Windows test window')
+      }
     }
     assert.deepEqual(errors, [])
     console.log('✓ Restart persistence, task completion, examples, graph navigation and small window')
